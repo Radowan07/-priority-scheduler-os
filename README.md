@@ -77,6 +77,41 @@ time is counted in ticks of about 15 ms.
 All tasks are released together at time 0 (the "critical instant"), so right after a reset you see:
 red (HIGH) → yellow (MED) → green (LOW), with green interrupted by red.
 
+## Serial log (115200 baud)
+
+Every scheduling event is printed with a time stamp (ms since start):
+
+| Event       | Meaning                                                          |
+|-------------|------------------------------------------------------------------|
+| `released`  | The job's release time arrived; the task is now READY            |
+| `started`   | The job got the CPU for the first time (now RUNNING)             |
+| `preempted` | A higher-priority task took the CPU from this unfinished job     |
+| `resumed`   | The job got the CPU back after being preempted                   |
+| `finished`  | The job's work is done; `runs` = how many jobs this task has run |
+
+Example (times are approximate):
+
+```
+[     0] HIGH released  job 1
+[     0] MED  released  job 1
+[     0] LOW  released  job 1
+[     0] HIGH started   job 1
+[   203] HIGH finished  job 1  runs=1
+[   205] MED  started   job 1
+[   610] MED  finished  job 1  runs=1
+[   612] LOW  started   job 1
+[  1000] HIGH released  job 2
+[  1000] LOW  preempted by HIGH
+[  1001] HIGH started   job 2
+[  1204] HIGH finished  job 2  runs=2
+[  1205] LOW  resumed
+```
+
+How it works:
+- A released task may not get the CPU right away (a higher-priority task may be running). So the task that **is** running (or the Idle task) checks the tick count all the time and prints `released` for any task whose release time has come.
+- `preempted` is printed when a task takes the CPU while another task's job is still unfinished.
+- While one line is printed, the scheduler is suspended (`vTaskSuspendAll`), so lines from different tasks never get mixed. Printing uses a little CPU time, so the times are a few ms later than in an ideal schedule.
+
 ## Project files
 
 | File             | Purpose                                     |
@@ -88,7 +123,7 @@ red (HIGH) → yellow (MED) → green (LOW), with green interrupted by red.
 
 - [x] Step 1: Project skeleton and config table
 - [x] Step 2: Three periodic FreeRTOS tasks with LED blinking
-- [ ] Step 3: Serial logging of release / start / preempt / finish
+- [x] Step 3: Serial logging of release / start / preempt / finish
 - [ ] Step 4: Response time, deadline-miss detection, summary table
 - [ ] Step 5: Overload demo config
 - [ ] Step 6: Expected results and "How priority affects execution"
