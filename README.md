@@ -147,6 +147,32 @@ LOW     1   3000     4     3     1     0    2401.7    2410.3
 
 **Why "1 tick = ... us"?** FreeRTOS on the Uno makes its tick from the **watchdog timer**. The watchdog runs on its own slow oscillator, so one tick is not exactly 15 ms (it is often about 16 ms). `micros()` uses the 16 MHz crystal. To turn a release tick into a `micros()` time, the program watches when the tick count changes and measures how long one tick really is. Because of this, real periods are a little longer than the numbers in the table (e.g. about 1056 ms instead of 1000 ms). The deadline `D` is the real period, measured in the same way.
 
+## Overload demo (switching configs)
+
+The sketch has **two task sets**. Pick one with `CONFIG_SET` near the top of `OS_project.ino`:
+
+```cpp
+#define CONFIG_SET        1     // 1 = NORMAL, 2 = OVERLOAD
+```
+
+Change the number, click **Upload**, and open Serial Monitor again. The first lines show which set is running (`Config set: OVERLOAD`).
+
+| Set | Name     | HIGH (period/work) | MED (period/work) | LOW (period/work) | U      |
+|-----|----------|--------------------|-------------------|-------------------|--------|
+| 1   | NORMAL   | 1000 / 200         | 1500 / 400        | 3000 / 900        | ≈ 0.77 |
+| 2   | OVERLOAD | 1000 / 500         | 2000 / 900        | 3000 / 600        | ≈ 1.15 |
+
+**What happens in OVERLOAD (set 2):**
+- U > 1, so the CPU cannot finish all the work. The sketch prints a `WARNING: U > 100%` line at start.
+- HIGH and MED together use about 95 % of the CPU. Because they have higher priority, they **still meet their deadlines**. MED's worst case is 900 + 2 × 500 = 1900 ms, which is less than its 2000 ms deadline.
+- **LOW starves.** It gets only the few percent of CPU that is left, but needs 20 %.
+  - The green LED is on very rarely.
+  - Every LOW job prints `*** DEADLINE MISS`.
+  - In the summary, LOW's **Pend** keeps growing and its **AvgR / MaxR** keep increasing.
+- The Idle task never runs, so a task prints the summary table instead, about every 20 s instead of every 10 s.
+
+To try your own task set, add a new `#elif CONFIG_SET == 3` block with its own table. No other code needs to change.
+
 ## Project files
 
 | File             | Purpose                                     |
@@ -160,5 +186,5 @@ LOW     1   3000     4     3     1     0    2401.7    2410.3
 - [x] Step 2: Three periodic FreeRTOS tasks with LED blinking
 - [x] Step 3: Serial logging of release / start / preempt / finish
 - [x] Step 4: Response time, deadline-miss detection, summary table
-- [ ] Step 5: Overload demo config
+- [x] Step 5: Overload demo config
 - [ ] Step 6: Expected results and "How priority affects execution"

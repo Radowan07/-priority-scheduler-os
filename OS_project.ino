@@ -12,12 +12,15 @@
  *    CPU. Because the scheduler is preemptive, a higher-priority task can
  *    interrupt a lower one at any time. You can SEE this on the LEDs.
  *
- *  STEP 4 (this version):
- *    - Same tasks, LEDs and event log as Step 3.
+ *  Features:
+ *    - One periodic FreeRTOS task per row of the config table.
+ *    - LEDs show which task is using the CPU (preemption is visible).
+ *    - Serial log: released / started / preempted / resumed / finished.
  *    - Response time of every job:  R = finish time - release time  (micros)
  *    - Average and maximum response time per task.
  *    - Deadline-miss detection (deadline = period): a job misses if R > D.
  *    - A summary table printed every SUMMARY_EVERY_MS milliseconds.
+ *    - Two task sets: CONFIG_SET 1 = normal, CONFIG_SET 2 = overload demo.
  * ============================================================================
  */
 
@@ -31,8 +34,12 @@
                                   // Kept small because the Uno has only 2 KB RAM.
 #define SUMMARY_EVERY_MS  10000   // Print the summary table every N ms.
 
+// Which task set to run:   1 = NORMAL   (U ~77%, all deadlines met)
+//                          2 = OVERLOAD (U ~115%, LOW starves and misses)
+#define CONFIG_SET        1
+
 // ----------------------------------------------------------------------------
-//  2. TASK CONFIG TABLE   <<< CHANGE ONLY THIS TABLE TO RUN A DIFFERENT TASK SET
+//  2. TASK CONFIG TABLES  <<< CHANGE ONLY THESE TABLES TO RUN A DIFFERENT TASK SET
 // ----------------------------------------------------------------------------
 //  name      : short label used in Serial logs (max 5 characters looks best)
 //  priority  : FreeRTOS priority. BIGGER number = MORE important.
@@ -54,12 +61,39 @@ struct TaskConfig {
   uint8_t      ledPin;
 };
 
+#if CONFIG_SET == 1
+// ---- SET 1: NORMAL ----
+//  U = 200/1000 + 400/1500 + 900/3000 = 0.20 + 0.27 + 0.30 = 0.77
+//  The CPU has spare time, every task meets its deadline.
+#define CONFIG_NAME "NORMAL"
 const TaskConfig TASKS[] = {
   //  name    priority  periodMs  workMs  ledPin
   { "HIGH",   3,        1000,     200,    8  },   // red LED
   { "MED",    2,        1500,     400,    9  },   // yellow LED
   { "LOW",    1,        3000,     900,    10 },   // green LED
 };
+
+#elif CONFIG_SET == 2
+// ---- SET 2: OVERLOAD DEMO ----
+//  U = 500/1000 + 900/2000 + 600/3000 = 0.50 + 0.45 + 0.20 = 1.15  (> 1!)
+//  HIGH + MED alone use 95% of the CPU. LOW gets only the ~5% left, but
+//  needs 20%. Result:
+//    - HIGH and MED still meet their deadlines (priority protects them).
+//      MED worst case: 900 + 2 x 500 (two HIGH jobs) = 1900 ms < 2000 ms.
+//    - LOW is STARVED: it misses every deadline, its waiting jobs (Pend)
+//      keep growing, and its response time keeps getting longer.
+//    - The Idle task never runs (CPU is 100% busy).
+#define CONFIG_NAME "OVERLOAD"
+const TaskConfig TASKS[] = {
+  //  name    priority  periodMs  workMs  ledPin
+  { "HIGH",   3,        1000,     500,    8  },   // red LED
+  { "MED",    2,        2000,     900,    9  },   // yellow LED
+  { "LOW",    1,        3000,     600,    10 },   // green LED
+};
+
+#else
+#error "CONFIG_SET must be 1 or 2"
+#endif
 
 // Number of tasks is calculated automatically from the table size.
 const uint8_t NUM_TASKS = sizeof(TASKS) / sizeof(TASKS[0]);
@@ -493,6 +527,8 @@ void periodicTask(void *param) {
 // ----------------------------------------------------------------------------
 void printConfigTable() {
   Serial.println(F("=== Priority-Based Scheduler OS ==="));
+  Serial.print(F("Config set: "));
+  Serial.println(F(CONFIG_NAME));
   Serial.print(F("Tasks: "));
   Serial.println(NUM_TASKS);
   Serial.println(F("Name\tPrio\tPeriod\tWork\tLED"));
@@ -512,6 +548,9 @@ void printConfigTable() {
   Serial.print(F("CPU utilization ~"));
   Serial.print(uPercent);
   Serial.println(F("%"));
+  if (uPercent > 100) {
+    Serial.println(F("WARNING: U > 100% -> CPU overloaded, deadline misses expected!"));
+  }
 }
 
 // ----------------------------------------------------------------------------
