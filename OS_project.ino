@@ -145,7 +145,7 @@ TickType_t calTick = 0;
 uint32_t   calUs   = 0;
 TickType_t refTick = 0;
 uint32_t   refUs   = 0;
-float      usPerTick = portTICK_PERIOD_MS * 1000.0;   // first guess: 15 ms
+float      usPerTick = portTICK_PERIOD_MS * 1000.0;   // first guess: 16 ms
 
 // millis() when the last summary table was printed.
 uint32_t lastSummaryMs = 0;
@@ -562,10 +562,15 @@ void setup() {
 
   // Set every LED pin from the table as OUTPUT and do a quick LED test:
   // each LED turns on for 300 ms, one after another.
+  // IMPORTANT: we must NOT use delay() here. The Arduino_FreeRTOS library
+  // replaces delay() with vTaskDelay(), and vTaskDelay() hangs if it is
+  // called before the scheduler has started. So we wait with a simple
+  // busy loop on millis() instead.
   for (uint8_t i = 0; i < NUM_TASKS; i++) {
     pinMode(TASKS[i].ledPin, OUTPUT);
     digitalWrite(TASKS[i].ledPin, HIGH);
-    delay(300);
+    uint32_t t0 = millis();
+    while (millis() - t0 < 300) { }        // wait 300 ms (busy wait)
     digitalWrite(TASKS[i].ledPin, LOW);
   }
 
