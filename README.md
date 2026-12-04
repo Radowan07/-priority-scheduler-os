@@ -2,6 +2,7 @@
 
 **Course:** CSE-3632 Operating Systems
 **Platform:** Arduino Uno (ATmega328P, 2 KB RAM) + Arduino_FreeRTOS
+**Language:** C (compiled with avr-gcc)
 
 ## Project description
 
@@ -19,9 +20,25 @@ events to the Serial Monitor, measures response times, detects deadline misses
 (deadline = period), and prints a summary table every few seconds.
 
 All task parameters (name, priority, period, workload, LED pin) are kept in a
-**config table** at the top of the sketch. There are two ready-made tables
-(NORMAL and OVERLOAD), and you pick one with `CONFIG_SET`. If you change a
-table, you run a different task set. No other code needs to change.
+**config table** in `config.h`. There are two ready-made tables (NORMAL and
+OVERLOAD), and you pick one with `CONFIG_SET`. If you change a table, you run
+a different task set. No other code needs to change.
+
+## Code structure (C)
+
+| File | Language | Contents |
+|------|----------|----------|
+| `OS_project.ino` | glue only | `setup()` calls `sched_setup()`, `loop()` calls `sched_idle()` |
+| `config.h` | C | **All task parameters**: `CONFIG_SET` and the task tables |
+| `uart.c` / `uart.h` | C | Serial port driver using the UART registers directly; makes `printf()` print to the Serial Monitor |
+| `scheduler.c` / `scheduler.h` | C | Tasks, LEDs, event log, response times, deadline misses, summary table |
+
+**Why is there still a `.ino` file?** Arduino IDE needs one `.ino` file to open
+and build a sketch, and it always compiles that file as C++. So the `.ino` file
+contains only two one-line functions, and they call the C code. Those lines are
+also valid C, because no C++ features are used. Everything else is in `.c` files,
+which Arduino IDE compiles with the **C compiler (avr-gcc)**. The FreeRTOS kernel
+itself is also written in C.
 
 ## Hardware and wiring
 
@@ -47,7 +64,7 @@ Download Arduino IDE 2.x from <https://www.arduino.cc/en/software> and install i
 4. Install **"FreeRTOS" by Richard Barry / Phillip Stevens (feilipu)**. The header it provides is `Arduino_FreeRTOS.h`.
 
 ### 3. Open and upload the sketch
-1. Open `OS_project.ino` in Arduino IDE. (The sketch file name matches the folder name `OS_project`, as Arduino IDE requires.)
+1. Open `OS_project.ino` in Arduino IDE. (The sketch file name matches the folder name `OS_project`, as Arduino IDE requires.) The other files (`config.h`, `scheduler.c`, `uart.c`, …) open automatically as tabs and are built together.
 2. Select **Tools → Board → Arduino AVR Boards → Arduino Uno**.
 3. Select **Tools → Port →** the COM port of your Uno (e.g. `COM3`).
 4. Click **Upload** (→ arrow).
@@ -55,7 +72,7 @@ Download Arduino IDE 2.x from <https://www.arduino.cc/en/software> and install i
 
 ## Task config table
 
-The default task set (`CONFIG_SET 1`, NORMAL) at the top of `OS_project.ino`:
+The default task set (`CONFIG_SET 1`, NORMAL) in `config.h`:
 
 | Name | Priority | Period (ms) | Work (ms) | LED pin |
 |------|----------|-------------|-----------|---------|
@@ -94,19 +111,19 @@ Every scheduling event is printed with a time stamp (ms since start):
 Example (times are approximate):
 
 ```
-[     0] HIGH released  job 1
-[     0] MED  released  job 1
-[     0] LOW  released  job 1
-[     0] HIGH started   job 1
-[   203] HIGH finished  job 1  runs=1  R=203.4 ms
-[   205] MED  started   job 1
-[   610] MED  finished  job 1  runs=1  R=610.2 ms
-[   612] LOW  started   job 1
-[   992] HIGH released  job 2
-[   992] LOW  preempted by HIGH
-[   993] HIGH started   job 2
-[  1196] HIGH finished  job 2  runs=2  R=203.9 ms
-[  1197] LOW  resumed
+[     0] HIGH  released  job 1
+[     0] MED   released  job 1
+[     0] LOW   released  job 1
+[     0] HIGH  started   job 1
+[   205] HIGH  finished  job 1  runs=1  R=205.1 ms
+[   207] MED   started   job 1
+[   614] MED   finished  job 1  runs=1  R=614.0 ms
+[   616] LOW   started   job 1
+[   992] HIGH  released  job 2
+[   992] LOW   preempted by HIGH
+[   993] HIGH  started   job 2
+[  1198] HIGH  finished  job 2  runs=2  R=205.8 ms
+[  1199] LOW   resumed
 ```
 
 How it works:
@@ -125,19 +142,19 @@ Each task keeps:
 Every finished job prints its R, and a miss prints an extra line (this example is from the overload set):
 
 ```
-[ 12012] LOW  finished  job 2  runs=2  R=9006.1 ms
-[ 12014] LOW  *** DEADLINE MISS job 2: R=9006.1 > D=2995.2 ms
+[ 12012] LOW   finished  job 2  runs=2  R=9006.1 ms
+[ 12014] LOW   *** DEADLINE MISS job 2: R=9006.1 > D=2995.2 ms
 ```
 
-**Summary table:** this is printed every `SUMMARY_EVERY_MS` (10 s) by the Idle task, so it does not take time away from working tasks. If the CPU is so busy that Idle never runs, a task prints the table after 20 s instead.
+**Summary table:** this is printed every `SUMMARY_EVERY_MS` (10 s) by the Idle task, so it does not take time away from working tasks. If the CPU is so busy that Idle never runs, a task prints the table after 20 s instead. Example (your numbers will be a little different):
 
 ```
 =========== SUMMARY at t=10003 ms  (1 tick = 16012 us) ===========
-Task Prio Period   Rel  Runs  Pend  Miss  AvgR(ms)  MaxR(ms)
-HIGH    3   1000    11    11     0     0     204.1     211.3
-MED     2   1500     7     7     0     0     508.7     614.9
-LOW     1   3000     4     3     1     0    2309.5    2316.0
-============================================================
+Task Prio Period   Rel  Runs  Pend  Miss  AvgR(ms)  MaxR(ms) FreeStk
+HIGH    3   1000    11    11     0     0     205.4     212.8      61
+MED     2   1500     7     7     0     0     510.2     616.3      61
+LOW     1   3000     4     3     1     0    2311.7    2318.0      61
+====================================================================
 ```
 
 | Column | Meaning |
@@ -146,12 +163,13 @@ LOW     1   3000     4     3     1     0    2309.5    2316.0
 | Pend | jobs released but not finished yet (waiting or running) |
 | Miss | finished jobs with R > deadline |
 | AvgR / MaxR | average / maximum response time (ms) |
+| FreeStk | bytes of the task's stack that were **never** used (FreeRTOS "high-water mark"). If this gets close to 0, increase `TASK_STACK_SIZE` in `config.h`. |
 
 **Why "1 tick = ... us"?** FreeRTOS on the Uno makes its tick from the **watchdog timer**. The watchdog runs on its own slow oscillator, so its accuracy is only a few percent. `micros()` uses the 16 MHz crystal. To turn a release tick into a `micros()` time, the program watches when the tick count changes and measures how long one tick really is. Because of this, the real periods can be a few percent different from the numbers in the table. The deadline `D` that the sketch prints is the real period, measured in the same way.
 
 ## Overload demo (switching configs)
 
-The sketch has **two task sets**. Pick one with `CONFIG_SET` near the top of `OS_project.ino`:
+The sketch has **two task sets**. Pick one with `CONFIG_SET` in `config.h`:
 
 ```cpp
 #define CONFIG_SET        1     // 1 = NORMAL, 2 = OVERLOAD
@@ -173,7 +191,7 @@ Change the number, click **Upload**, and open Serial Monitor again. The first li
   - In the summary, LOW's **Pend** keeps growing and its **AvgR / MaxR** keep increasing.
 - The Idle task never runs, so a task prints the summary table instead, about every 20 s instead of every 10 s.
 
-To try your own task set, add a new `#elif CONFIG_SET == 3` block with its own table. No other code needs to change.
+To try your own task set, add a new `#elif CONFIG_SET == 3` block with its own table in `config.h`. No other code needs to change.
 
 ## Expected results
 
@@ -307,11 +325,29 @@ priority directly determines its response time:
 - If the load is within the schedulability bound, every task meets its deadline.
 - If the system is overloaded, priority decides which tasks keep their deadlines and which ones starve.
 
+## Implementation notes (C)
+
+Useful points for explaining the code:
+
+- **One task function for all tasks.** `periodic_task(void *param)` is created once per row of `TASKS[]`. The parameter is the row number, so each task reads its own period, workload and LED from the table. No task is hardcoded.
+- **Periodic release with `vTaskDelayUntil()`.** It sleeps until `last_release + period`, so the period stays fixed no matter how long the job took. `vTaskDelay()` would drift instead.
+- **Busy-loop workload.** `burn_cpu()` runs `delayMicroseconds(1000)` `workMs` times. This keeps the CPU busy, so a higher-priority task can preempt it. `delay()` would give the CPU away, so there would be nothing to preempt.
+- **UART driver in C (`uart.c`).** It sets the baud-rate register `UBRR0` (115200 baud, double-speed mode `U2X0`) and the frame format 8N1 in `UCSR0C`. It sends each byte by waiting for the `UDRE0` flag and then writing to `UDR0` (polling). It is connected to `stdout` with `FDEV_SETUP_STREAM`, so `printf()` works.
+- **`printf_P(PSTR("..."))`.** This keeps the text in flash memory (32 KB) instead of RAM (2 KB).
+- **Critical sections.**
+  - `taskENTER_CRITICAL()` / `taskEXIT_CRITICAL()` turn interrupts off for a few µs while shared data is updated, for example the running task, the LEDs and the statistics.
+  - `vTaskSuspendAll()` / `xTaskResumeAll()` stop task switches while one log line is printed, so lines from different tasks don't get mixed.
+- **Pitfall found during testing.** The Arduino_FreeRTOS library replaces `delay()` with `vTaskDelay()`. Calling it in `setup()`, before the scheduler starts, makes the board hang. So `setup()` waits with a busy loop on `millis()` instead.
+- **RAM use.** Each task has a 224-byte stack. The `FreeStk` column checks at run time that this is enough.
+
 ## Project files
 
 | File             | Purpose                                     |
 |------------------|---------------------------------------------|
-| `OS_project.ino` | The complete sketch (config tables + scheduler code) |
+| `OS_project.ino` | Arduino entry point (glue only)             |
+| `config.h`       | Task config tables and settings             |
+| `scheduler.c/.h` | Scheduler application code (C)              |
+| `uart.c/.h`      | Serial port driver and `printf` support (C) |
 | `README.md`      | This document                               |
 
 ## Progress
@@ -322,3 +358,4 @@ priority directly determines its response time:
 - [x] Step 4: Response time, deadline-miss detection, summary table
 - [x] Step 5: Overload demo config
 - [x] Step 6: Expected results and "How priority affects execution"
+- [x] Rewrite in C: C step 1 (skeleton, UART driver), C step 2 (tasks and logging), C step 3 (measurements and summary), C step 4 (README)
