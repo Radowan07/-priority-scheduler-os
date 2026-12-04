@@ -112,6 +112,41 @@ How it works:
 - `preempted` is printed when a task takes the CPU while another task's job is still unfinished.
 - While one line is printed, the scheduler is suspended (`vTaskSuspendAll`), so lines from different tasks never get mixed. Printing uses a little CPU time, so the times are a few ms later than in an ideal schedule.
 
+## Response time, deadlines and the summary table
+
+**Response time** of a job: `R = finish time − release time`, measured with `micros()`.
+Each task keeps:
+- the **average** R, using a running average `avg = avg + (R − avg) / n` so no big sum can overflow,
+- the **maximum** R,
+- the number of **deadline misses**. The deadline is equal to the period, and a job misses it if `R > D`.
+
+Every finished job prints its R, and a miss prints an extra line:
+
+```
+[  2410] LOW  finished  job 1  runs=1  R=2405.3 ms
+[  9120] LOW  *** DEADLINE MISS job 3: R=3402.1 > D=3168.0 ms
+```
+
+**Summary table:** this is printed every `SUMMARY_EVERY_MS` (10 s) by the Idle task, so it does not take time away from working tasks. If the CPU is so busy that Idle never runs, a task prints the table after 20 s instead.
+
+```
+=========== SUMMARY at t=10003 ms  (1 tick = 16012 us) ===========
+Task Prio Period   Rel  Runs  Pend  Miss  AvgR(ms)  MaxR(ms)
+HIGH    3   1000    10    10     0     0     205.1     212.4
+MED     2   1500     7     7     0     0     512.9     622.0
+LOW     1   3000     4     3     1     0    2401.7    2410.3
+============================================================
+```
+
+| Column | Meaning |
+|---|---|
+| Rel / Runs | jobs released / jobs finished |
+| Pend | jobs released but not finished yet (waiting or running) |
+| Miss | finished jobs with R > deadline |
+| AvgR / MaxR | average / maximum response time (ms) |
+
+**Why "1 tick = ... us"?** FreeRTOS on the Uno makes its tick from the **watchdog timer**. The watchdog runs on its own slow oscillator, so one tick is not exactly 15 ms (it is often about 16 ms). `micros()` uses the 16 MHz crystal. To turn a release tick into a `micros()` time, the program watches when the tick count changes and measures how long one tick really is. Because of this, real periods are a little longer than the numbers in the table (e.g. about 1056 ms instead of 1000 ms). The deadline `D` is the real period, measured in the same way.
+
 ## Project files
 
 | File             | Purpose                                     |
@@ -124,6 +159,6 @@ How it works:
 - [x] Step 1: Project skeleton and config table
 - [x] Step 2: Three periodic FreeRTOS tasks with LED blinking
 - [x] Step 3: Serial logging of release / start / preempt / finish
-- [ ] Step 4: Response time, deadline-miss detection, summary table
+- [x] Step 4: Response time, deadline-miss detection, summary table
 - [ ] Step 5: Overload demo config
 - [ ] Step 6: Expected results and "How priority affects execution"
