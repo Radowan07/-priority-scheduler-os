@@ -68,6 +68,15 @@ This table is at the top of `OS_project.ino`:
 Note: on the Uno, the FreeRTOS tick is about 15 ms (it uses the watchdog timer), so
 time is counted in ticks of about 15 ms.
 
+## What the LEDs mean
+
+- **Exactly one LED is on** = that task is using the CPU right now.
+- **All LEDs off** = the CPU is idle (only the FreeRTOS Idle task is running).
+- If a lit LED **goes dark before its work is done** and a higher-priority LED lights up, that is **preemption**. The paused task's LED lights again when it resumes.
+
+All tasks are released together at time 0 (the "critical instant"), so right after a reset you see:
+red (HIGH) → yellow (MED) → green (LOW), with green interrupted by red.
+
 ## Project files
 
 | File             | Purpose                                     |
@@ -78,7 +87,7 @@ time is counted in ticks of about 15 ms.
 ## Progress
 
 - [x] Step 1: Project skeleton and config table
-- [ ] Step 2: Three periodic FreeRTOS tasks with LED blinking
+- [x] Step 2: Three periodic FreeRTOS tasks with LED blinking
 - [ ] Step 3: Serial logging of release / start / preempt / finish
 - [ ] Step 4: Response time, deadline-miss detection, summary table
 - [ ] Step 5: Overload demo config
