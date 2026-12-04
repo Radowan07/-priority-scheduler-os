@@ -1,0 +1,8 @@
+# Arduino IDE / arduino-cli build output
+build/
+*.hex
+*.elf
+*.bin
+
+# Editor files
+.vscode/
