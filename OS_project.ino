@@ -35,7 +35,7 @@
 #define SUMMARY_EVERY_MS  10000   // Print the summary table every N ms.
 
 // Which task set to run:   1 = NORMAL   (U ~77%, all deadlines met)
-//                          2 = OVERLOAD (U ~115%, LOW starves and misses)
+//                          2 = OVERLOAD (U ~110%, LOW starves and misses)
 #define CONFIG_SET        1
 
 // ----------------------------------------------------------------------------
@@ -75,18 +75,19 @@ const TaskConfig TASKS[] = {
 
 #elif CONFIG_SET == 2
 // ---- SET 2: OVERLOAD DEMO ----
-//  U = 500/1000 + 900/2000 + 600/3000 = 0.50 + 0.45 + 0.20 = 1.15  (> 1!)
-//  HIGH + MED alone use 95% of the CPU. LOW gets only the ~5% left, but
+//  U = 450/1000 + 900/2000 + 600/3000 = 0.45 + 0.45 + 0.20 = 1.10  (> 1!)
+//  HIGH + MED alone use 90% of the CPU. LOW gets only the ~10% left, but
 //  needs 20%. Result:
 //    - HIGH and MED still meet their deadlines (priority protects them).
-//      MED worst case: 900 + 2 x 500 (two HIGH jobs) = 1900 ms < 2000 ms.
+//      MED worst case: 900 + 2 x 450 (two HIGH jobs) = 1800 ms < 2000 ms.
+//      (10% safety margin, because the Uno's tick is not exactly accurate.)
 //    - LOW is STARVED: it misses every deadline, its waiting jobs (Pend)
 //      keep growing, and its response time keeps getting longer.
 //    - The Idle task never runs (CPU is 100% busy).
 #define CONFIG_NAME "OVERLOAD"
 const TaskConfig TASKS[] = {
   //  name    priority  periodMs  workMs  ledPin
-  { "HIGH",   3,        1000,     500,    8  },   // red LED
+  { "HIGH",   3,        1000,     450,    8  },   // red LED
   { "MED",    2,        2000,     900,    9  },   // yellow LED
   { "LOW",    1,        3000,     600,    10 },   // green LED
 };
